@@ -92,7 +92,7 @@ resource "helm_release" "reducto" {
               existingSecret = "reducto-redis-ca"
               key            = "ca.crt"
               mountPath      = "/etc/reducto/redis-tls/ca.crt"
-              checksum       = sha256(google_redis_instance.reducto[0].server_ca_certs[0].cert)
+              checksum       = sha256(local.managed_redis_ca_cert)
             }
           } : {},
         )

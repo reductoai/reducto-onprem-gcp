@@ -43,13 +43,16 @@ output "redis_host" {
 }
 
 output "redis_url" {
-  description = "Authenticated TLS URL for the managed Redis instance."
+  description = "Authenticated TLS URL for the managed Redis instance, or null when Reducto does not consume it."
   value       = var.enable_managed_redis ? local.redis_url : null
   sensitive   = true
 }
 
 output "redis_server_ca_certificate" {
-  description = "PEM-encoded private CA required to verify the managed Redis TLS endpoint."
-  value       = var.enable_managed_redis ? google_redis_instance.reducto[0].server_ca_certs[0].cert : null
-  sensitive   = true
+  description = "PEM-encoded private CA bundle (every advertised CA) required to verify the managed Redis TLS endpoint."
+  value = var.enable_managed_redis ? join(
+    "\n",
+    [for ca in google_redis_instance.reducto[0].server_ca_certs : ca.cert],
+  ) : null
+  sensitive = true
 }

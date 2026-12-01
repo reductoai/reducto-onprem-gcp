@@ -19,8 +19,8 @@ resource "google_redis_instance" "reducto" {
 
   lifecycle {
     precondition {
-      condition     = !var.enable_managed_redis || var.mount_managed_redis_ca == false || local.chart_supports_redis_ca
-      error_message = "enable_managed_redis=true requires a supported chart pin for the Redis CA mount; pin 1.12.3, 1.12.4, or 1.12.6, or set mount_managed_redis_ca=false deliberately."
+      condition     = !local.managed_redis_consumed || local.chart_supports_redis_ca
+      error_message = "Chart ${var.reducto_helm_chart_version} is not in chart_versions_with_redis_ca, so Terraform cannot prove the Redis CA bundle reaches the pods. Pin a verified chart release or set mount_managed_redis_ca=false."
     }
   }
 
@@ -36,12 +36,19 @@ locals {
   mount_managed_redis_ca       = coalesce(var.mount_managed_redis_ca, local.chart_supports_redis_ca)
   managed_redis_consumed       = var.enable_managed_redis && local.mount_managed_redis_ca
 
-  redis_url = var.enable_managed_redis ? format(
-    "rediss://default:%s@%s:%s",
+  # Memorystore can advertise more than one CA during a rotation; trusting every
+  # advertised certificate keeps old and new anchors valid across the overlap.
+  managed_redis_ca_cert = local.managed_redis_consumed ? join(
+    "\n",
+    [for ca in google_redis_instance.reducto[0].server_ca_certs : ca.cert],
+  ) : null
+
+  redis_url = local.managed_redis_consumed ? sensitive(format(
+    "rediss://default:%s@%s:%d",
     urlencode(google_redis_instance.reducto[0].auth_string),
     google_redis_instance.reducto[0].host,
     google_redis_instance.reducto[0].port,
-  ) : null
+  )) : null
 }
 
 resource "kubectl_manifest" "redis_ca" {
@@ -56,7 +63,7 @@ resource "kubectl_manifest" "redis_ca" {
     }
     type = "Opaque"
     stringData = {
-      "ca.crt" = google_redis_instance.reducto[0].server_ca_certs[0].cert
+      "ca.crt" = local.managed_redis_ca_cert
     }
   })
 
