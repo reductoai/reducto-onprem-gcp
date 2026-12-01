@@ -76,9 +76,9 @@ terraform plan
 terraform apply
 ```
 
-For an existing deployment, preserve the current Cloud SQL application
-password by supplying the sensitive `database_password` input before applying
-this update. Leaving it null generates a password only for a fresh deployment.
+An existing deployment keeps its Cloud SQL application password: the generator
+keeps its legacy settings and a `moved` block adopts its state address. Supply
+the sensitive `database_password` input only to set a specific password.
 Never rotate this value as part of adding managed Redis or changing Terraform
 ownership.
 
@@ -87,7 +87,10 @@ default. When `enable_managed_redis` is true, Terraform provisions Memorystore
 for Redis over Private Service Access with AUTH and in-transit encryption,
 creates the `reducto-redis-ca` Secret from Memorystore's private CA, and passes
 the TLS URL and chart `redis.tls.*` settings to the release. The bundled Redis
-deployment remains disabled. Chart `1.12.6` now feature-detects traffic
+deployment remains disabled. When Memorystore rotates its server CA, run
+`terraform apply` while both CAs are advertised and before the old one expires:
+the apply updates the Secret with every advertised CA, and its checksum rolls the
+pods onto the new bundle. The operator who owns this root owns that apply. Chart `1.12.6` now feature-detects traffic
 distribution, but the explicit `PreferClose` override remains because managed
 control planes in the 1.31–1.33 range accept `PreferClose` while
 `PreferSameZone` requires newer API versions; `dnsConfigNoAAAA: false` also

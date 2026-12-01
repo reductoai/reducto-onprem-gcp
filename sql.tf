@@ -1,11 +1,19 @@
-resource "random_password" "db_password" {
+# Keep the legacy generator (address, length, and character set) so an existing
+# deployment's Cloud SQL password is unchanged on upgrade. The moved block adopts
+# the legacy uncounted address; database_password overrides it when supplied.
+resource "random_string" "db_password" {
   count = var.database_password == null ? 1 : 0
 
-  length  = 32
+  length  = 16
   special = false
   upper   = true
   lower   = true
   numeric = true
+}
+
+moved {
+  from = random_string.db_password
+  to   = random_string.db_password[0]
 }
 
 resource "random_string" "db_name_suffix" {
@@ -62,8 +70,10 @@ module "pg" {
 
 
 locals {
-  db_name      = "reducto"
-  db_user      = "reducto"
-  db_password  = coalesce(var.database_password, try(random_password.db_password[0].result, null))
-  database_url = "postgresql://${local.db_user}:${local.db_password}@${module.pg.private_ip_address}:5432/${local.db_name}"
+  db_name     = "reducto"
+  db_user     = "reducto"
+  db_password = coalesce(var.database_password, try(random_string.db_password[0].result, null))
+  # Percent-encode the password: a supplied database_password may contain URI
+  # syntax. Generated passwords are alphanumeric, so their URL is unchanged.
+  database_url = "postgresql://${local.db_user}:${replace(urlencode(local.db_password), "+", "%20")}@${module.pg.private_ip_address}:5432/${local.db_name}"
 }

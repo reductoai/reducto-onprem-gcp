@@ -20,7 +20,7 @@ resource "google_redis_instance" "reducto" {
   lifecycle {
     precondition {
       condition     = !local.managed_redis_consumed || local.chart_supports_redis_ca
-      error_message = "Chart ${var.reducto_helm_chart_version} is not in chart_versions_with_redis_ca, so Terraform cannot prove the Redis CA bundle reaches the pods. Pin a verified chart release or set mount_managed_redis_ca=false."
+      error_message = "Chart ${var.reducto_helm_chart_version} is older than 1.12.3 or not a MAJOR.MINOR.PATCH version, so it does not render the Redis CA mount. Pin a newer chart release or set mount_managed_redis_ca=false."
     }
   }
 
@@ -31,10 +31,16 @@ resource "google_redis_instance" "reducto" {
 }
 
 locals {
-  chart_versions_with_redis_ca = ["1.12.3", "1.12.4", "1.12.6"]
-  chart_supports_redis_ca      = contains(local.chart_versions_with_redis_ca, var.reducto_helm_chart_version)
-  mount_managed_redis_ca       = coalesce(var.mount_managed_redis_ca, local.chart_supports_redis_ca)
-  managed_redis_consumed       = var.enable_managed_redis && local.mount_managed_redis_ca
+  # Compare MAJOR.MINOR.PATCH only (1.12.20-3 counts as 1.12.20); an
+  # unparseable version fails closed. Same rule as onprem-infra.
+  chart_version_parts = try([for p in regex("^(\\d+)\\.(\\d+)\\.(\\d+)", var.reducto_helm_chart_version) : tonumber(p)], null)
+  chart_version_num   = local.chart_version_parts == null ? 0 : local.chart_version_parts[0] * 1000000 + local.chart_version_parts[1] * 1000 + local.chart_version_parts[2]
+  # Chart 1.12.3 is the first release that renders redis.tls.* mounts.
+  chart_supports_redis_ca = local.chart_version_num >= 1012003
+  # Chart 1.12.2 is the first release with secretEnv; older charts drop it.
+  chart_supports_secret_env = local.chart_version_num >= 1012002
+  mount_managed_redis_ca    = coalesce(var.mount_managed_redis_ca, local.chart_supports_redis_ca)
+  managed_redis_consumed    = var.enable_managed_redis && local.mount_managed_redis_ca
 
   # Memorystore can advertise more than one CA during a rotation; trusting every
   # advertised certificate keeps old and new anchors valid across the overlap.
