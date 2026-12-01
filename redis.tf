@@ -37,10 +37,8 @@ locals {
   chart_version_num   = local.chart_version_parts == null ? 0 : local.chart_version_parts[0] * 1000000 + local.chart_version_parts[1] * 1000 + local.chart_version_parts[2]
   # Chart 1.12.3 is the first release that renders redis.tls.* mounts.
   chart_supports_redis_ca = local.chart_version_num >= 1012003
-  # Chart 1.12.2 is the first release with secretEnv; older charts drop it.
-  chart_supports_secret_env = local.chart_version_num >= 1012002
-  mount_managed_redis_ca    = coalesce(var.mount_managed_redis_ca, local.chart_supports_redis_ca)
-  managed_redis_consumed    = var.enable_managed_redis && local.mount_managed_redis_ca
+  mount_managed_redis_ca  = coalesce(var.mount_managed_redis_ca, local.chart_supports_redis_ca)
+  managed_redis_consumed  = var.enable_managed_redis && local.mount_managed_redis_ca
 
   # Memorystore can advertise more than one CA during a rotation; trusting every
   # advertised certificate keeps old and new anchors valid across the overlap.

@@ -66,18 +66,15 @@ resource "helm_release" "reducto" {
           enabled = false
         }
         streaqWorkers = {}
-        # Keep the credentials JSON out of Deployment and Pod specs on charts
-        # with secretEnv (1.12.2+). Older charts ignore secretEnv, so they keep
-        # receiving it as a plain env var.
-        secretEnv = local.chart_supports_secret_env ? {
+        # Keep the credentials JSON out of Deployment and Pod specs. Chart
+        # 1.12.6 stores secretEnv.stringData in a release-scoped Secret.
+        secretEnv = {
           create = true
           stringData = {
             GOOGLE_APPLICATION_CREDENTIALS = local.service_account_key_json
           }
-        } : { create = false, stringData = {} }
-        env = merge(local.chart_supports_secret_env ? {} : {
-          GOOGLE_APPLICATION_CREDENTIALS = local.service_account_key_json
-          }, {
+        }
+        env = merge({
           GCP_PROJECT_ID        = var.project_id
           GCP_REGION            = var.region
           GCP_API_KEY           = google_apikeys_key.vision.key_string
